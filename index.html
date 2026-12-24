@@ -288,7 +288,7 @@ function learnState(){const b=new Array(128).fill(null);b[learnSq]=learnP.toUppe
 function learnMoves(){return E.pseudo(learnState()).filter(m=>!m.promo||m.promo==='q');}
 function explain(p,i){if(!p){$('infoT').textContent='Nasıl oynanır?';$('info').textContent='Kendi taşına dokun, gidebileceği kareler tahtada görünsün. Sonra gitmek istediğin kareye dokun.';return;}
   const l=p.toLowerCase();$('infoT').textContent=NAMES[l]+(i>=0?' · '+sqName(i):'');let t=INFO[l];
-  if(i>=0&&mode==='play'){const names=[...new Set(targets.map(m=>sqName(m.to)))];
+  if(i>=0&&mode==='play'&&!loneKing(S,me)){const names=[...new Set(targets.map(m=>sqName(m.to)))];
     t+=names.length?'\n\nŞu an gidebileceği kareler: '+names.join(', '):'\n\nBu taş şu an oynayamaz: '+(E.inCheck(S)?'şahın tehdit altında ve bu taş onu kurtaramıyor.':E.pseudo(S).some(m=>m.from===i)?'oynarsa kendi şahın tehdit altında kalır.':'yolu kapalı.');}
   $('info').textContent=t;$('info').style.whiteSpace='pre-line';}
 
@@ -309,25 +309,29 @@ function choose(ms){const box=$('promo');box.hidden=false;box.querySelectorAll('
 
 const cells=[];
 for(let n=0;n<64;n++){const b=document.createElement('button');b.type='button';cells.push(b);$('board').appendChild(b);b.onclick=()=>click(+b.dataset.i);}
+/* yalnız şahı kalan oyuncuya gideceği kareler gösterilmez */
+const loneKing=(st,c)=>!!c&&!st.b.some(p=>p&&E.color(p)===c&&p.toLowerCase()!=='k');
 function render(){
   const learn=mode==='learn',les=mode==='lesson',onl=mode==='online',st=onl?ol.OS:les?LS:learn?learnState():S,flip=onl?ol.color==='b':(!learn&&!les&&me==='b'),tg=onl?ol.tg:les?lt:learn?learnMoves():targets,last=onl?ol.last:les?llast:(!learn&&hist.length?hist[hist.length-1].m:null);
   const chk=onl?(E.inCheck(ol.OS)?[E.kingSq(ol.OS,ol.OS.turn)]:[]):les?[E.inCheck(LS,'w')?E.kingSq(LS,'w'):-1,E.inCheck(LS,'b')?E.kingSq(LS,'b'):-1]:learn?[]:(E.inCheck(S)?[E.kingSq(S,S.turn)]:[]);
   let goals=[];if(les&&!ldone){const s=stepOf();if(s.m)goals=s.m.map(k=>X(k.slice(2)));else if(s.tap&&tries>0)goals=s.tap.map(X);}
+  const blind=!learn&&!les&&loneKing(st,onl?ol.color:me);
+  $('legend').textContent=blind?'Tek şah kaldın: gideceğin kareler artık gösterilmiyor.':'● gidebileceği kare · kırmızı halka: alabileceği taş';
   cells.forEach((c,n)=>{const v=flip?63-n:n,r=v>>3,f=v&7,i=r*16+f,p=st.b[i],m=tg.find(m=>m.to===i);
     let cls='sq'+((r+f)%2?' d':'');
     if(last&&(last.from===i||last.to===i))cls+=' last';
     if(i===(learn?learnSq:les?lsel:onl?ol.sel:sel))cls+=' sel';
     if(chk.includes(i))cls+=' check';
     if(goals.includes(i))cls+=' hint';
-    if(m)cls+=m.cap?' cap':' move';
-    if(!learn&&!les&&hintMv&&(hintMv.from===i||hintMv.to===i))cls+=' hint';
+    if(m&&!blind)cls+=m.cap?' cap':' move';
+    if(!blind&&!learn&&!les&&hintMv&&(hintMv.from===i||hintMv.to===i))cls+=' hint';
     if(!learn&&!les&&!onl&&showThreat&&p&&E.color(p)===me&&p.toLowerCase()!=='k'&&E.attacked(S,i,me==='w'?'b':'w'))cls+=' threat';
     c.className=cls;c.dataset.i=i;
     c.innerHTML=(p?svg(p):'')+(n%8===0?`<span class="co r">${8-r}</span>`:'')+(n>=56?`<span class="co f">${'abcdefgh'[f]}</span>`:'');
-    c.setAttribute('aria-label',sqName(i)+(p?' '+(E.color(p)==='w'?'beyaz ':'siyah ')+NAMES[p.toLowerCase()]:' boş')+(m?', gidilebilir':''));});
+    c.setAttribute('aria-label',sqName(i)+(p?' '+(E.color(p)==='w'?'beyaz ':'siyah ')+NAMES[p.toLowerCase()]:' boş')+(m&&!blind?', gidilebilir':''));});
   $('status').textContent=onl?olStatus():les?`Ders ${lIdx+1}: ${LESSONS[lIdx].t}`:learn?NAMES[learnP]+' alıştırması':over||(thinking?`Bilgisayar düşünüyor (${LV[level]})…`:S.turn===me?(E.inCheck(S)?'Şah çekildi! Şahını kurtar.':'Sıra sende'):'Bilgisayarın sırası');
   let t='';hist.forEach((h,i)=>{t+=(i%2?'':(i/2+1)+'. ')+h.text+' '});$('moves').textContent=t||'Henüz hamle yok.';
-  $('undo').disabled=!hist.some((h,i)=>(i%2===0?'w':'b')===me);$('hint').disabled=thinking||!!over;
+  $('undo').disabled=!hist.some((h,i)=>(i%2===0?'w':'b')===me);$('hint').disabled=thinking||!!over||blind;
   document.querySelectorAll('#levels button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===level));
   document.querySelectorAll('#colors button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===me));
   document.querySelectorAll('#pieces button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===learnP));}
