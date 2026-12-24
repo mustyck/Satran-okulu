@@ -551,7 +551,8 @@ function mqMulti(urls,h){return new Promise(resolve=>{
     get connected(){return all().some(c=>c.connected)},
     sub:t=>{topics.add(t);all().forEach(c=>c.connected&&c.sub(t))},
     pub:(t,s,r)=>all().forEach(c=>c.connected&&c.pub(t,s,r)),
-    close:()=>{m.closed=true;all().forEach(c=>c.close())}};
+    close:()=>{m.closed=true;all().forEach(c=>c.close())},
+    hosts:()=>all().filter(c=>c.connected).map(c=>hostOf(c.url))};
   const state=()=>h.onstate&&h.onstate(m);
   async function link(u){let attempt=0,first=true;
     while(!m.closed){
@@ -571,6 +572,12 @@ function netIn(payload){if(!payload)return;let d;try{d=JSON.parse(payload)}catch
   if(loc){const a=d.rev||0,b=loc.rev||0;if(a<b)return;if(a===b){const sa=JSON.stringify(d),sb=JSON.stringify(loc);if(sa<=sb)return;}}
   p2p.doc=d;fire();}
 async function netWaitDoc(ms){const t=Date.now();while(!p2p.doc&&Date.now()-t<ms)await sleep(100);return !!p2p.doc;}
+/* Katılırken: aboneliği yineleyerek daha uzun süre ara */
+async function netSearch(mq){for(let k=0;k<8;k++){mq.sub(p2p.topic);if(await netWaitDoc(2500))return true;if(p2p.mq!==mq)return false;}return false;}
+/* Bazı sunucular son mesajı saklamayabilir: rakip beklenirken oyunu yeniden duyur */
+function netAnnounce(){const d=p2p.doc;if(p2p.mq&&p2p.topic&&d&&!p2p.busy)p2p.mq.pub(p2p.topic,JSON.stringify(d),true);}
+setInterval(()=>{const d=p2p.doc;if(d&&(!d.white||!d.black))netAnnounce();},2000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&p2p.mq&&p2p.topic){p2p.mq.sub(p2p.topic);netAnnounce();}});
 function netFail(msg,mq){p2pReset();ol.msg=msg+(mq&&mq.errs&&mq.errs.length?'\n'+mq.errs.join(' · '):'');olRender();}
 const NO_NET='Sunucuya ulaşılamadı. İnternetini kontrol et. Dosyayı Chrome veya Safari gibi bir tarayıcıda açmayı dene; uygulama içi önizlemede çalışmaz.';
 function netSave(code){try{sessionStorage.setItem('satranc-net',code)}catch(e){}}
@@ -582,10 +589,10 @@ async function netHost(side){if(p2p.busy)return;ol.msg='';p2pReset();p2p.busy=tr
     p2p.code=code;p2p.doc={white:side==='w'?ol.uid:'',black:side==='b'?ol.uid:'',moves:[],result:'',created:Date.now(),rev:1};
     mq.pub(p2p.topic,JSON.stringify(p2p.doc),true);p2p.busy=false;netSave(code);olSub(p2pRef,code);}
   catch(e){netFail('Bağlantı kurulamadı.');}}
-async function netJoin(code,silent){code=(code||'').trim().toUpperCase();if(code.length!==5||p2p.busy)return;ol.msg='';p2pReset();p2p.busy=true;p2p.role='guest';olRender();
+async function netJoin(code,silent){code=(code||'').replace(/\s+/g,'').toUpperCase().replace(/İ/g,'I');if(code.length!==5||p2p.busy)return;ol.msg='';p2pReset();p2p.busy=true;p2p.role='guest';olRender();
   try{const mq=await mqMulti(BROKERS,netH);if(mq.failed)return netFail(NO_NET,mq);
     p2p.mq=mq;p2p.dc=mq;p2p.open=mq.connected;p2p.topic=topicOf(code);mq.sub(p2p.topic);
-    if(!(await netWaitDoc(5000))){try{sessionStorage.removeItem('satranc-net')}catch(e){}return netFail(silent?'':'Bu kodla oyun bulunamadı. Kodu kontrol et.');}
+    if(!(await netSearch(mq))){try{sessionStorage.removeItem('satranc-net')}catch(e){}const at=mq.hosts().join(', ');return netFail(silent?'':'Bu kodla oyun bulunamadı. Kodu kontrol et; kodu kuran kişi oyun ekranını açık tutsun.'+(at?'\nBağlanılan sunucular: '+at:''));}
     const d=p2p.doc;
     if(d.white!==ol.uid&&d.black!==ol.uid){if(!d.white)d.white=ol.uid;else if(!d.black)d.black=ol.uid;d.rev=(d.rev||0)+1;mq.pub(p2p.topic,JSON.stringify(d),true);}
     p2p.code=code;p2p.busy=false;netSave(code);olSub(p2pRef,code);}
