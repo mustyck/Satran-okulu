@@ -43,7 +43,7 @@ button.b:focus-visible{outline:3px solid var(--hint);outline-offset:2px}
 #moves{font-variant-numeric:tabular-nums;font-size:13px;max-height:90px;overflow:auto;color:var(--muted)}
 [hidden]{display:none!important}
 #tHome{align-self:flex-start}
-main:not(.home) .tabs,main.home #tHome,main.home>section,main.home #lessonBar{display:none!important}
+main.olwait>section.left,main:not(.home) .tabs,main.home #tHome,main.home>section,main.home #lessonBar{display:none!important}
 main.home header.top{max-width:360px;margin:0 auto;min-height:85vh;justify-content:center;text-align:center;gap:24px}
 main.home h1{font-size:34px}
 main.home .tabs{flex-direction:column;gap:12px}
@@ -87,18 +87,19 @@ header.top{flex:1 1 100%;display:flex;flex-direction:column;gap:10px;min-width:0
 <section class="right">
   <div class="card" id="online" hidden>
     <p class="muted" id="olNote"></p>
-    <div id="olLobby">
-      <div class="lbl">Yeni oyun kur</div>
-      <div class="row"><button class="b go" id="olW">Beyaz olarak kur</button><button class="b" id="olB">Siyah olarak kur</button></div>
-      <div class="lbl">Arkadaşının kodu ile katıl</div>
-      <div class="row"><input id="olCode" class="inp" maxlength="5" placeholder="KOD" autocapitalize="characters" autocomplete="off" aria-label="Oyun kodu"><button class="b" id="olJoin">Katıl</button></div>
-    </div>
-    <div id="olGame" hidden>
-      <div id="olCodeBox"><div class="lbl">Oyun kodu</div>
+    <div id="olGame">
+      <div id="olCodeBox"><div class="lbl">Senin oyun kodun</div>
       <div class="row"><input id="olShow" class="inp code" readonly aria-label="Oyun kodu"><button class="b" id="olCopy">Kopyala</button></div></div>
+      <div id="olLobby"><div class="lbl">Arkadaşının kodu ile katıl</div>
+      <div class="row"><input id="olCode" class="inp" maxlength="5" placeholder="KOD" autocapitalize="characters" autocomplete="off" aria-label="Arkadaşının kodu"><button class="b" id="olJoin">Katıl</button></div>
+      <div class="row"><button class="b" id="olNew" hidden>Kod al</button></div></div>
+      <div id="olPick" hidden><div class="lbl">Rakip katıldı! Taşını seç</div>
+      <div class="row"><button class="b go" id="olW">Beyaz</button><button class="b" id="olB">Siyah</button></div></div>
+      <div id="olPlayBox">
       <p id="olWho" class="muted"></p>
       <div class="lbl">Hamleler</div><div id="olMoves" class="mv"></div>
       <div class="row act"><button class="b" id="olRes">Pes et</button><button class="b" id="olLeave">Ayrıl</button></div>
+      </div>
     </div>
     <p id="olMsg" class="fb bad" role="status"></p>
   </div>
@@ -336,10 +337,10 @@ for(const k in LV)btn('levels',k,LV[k],()=>{level=k;store.set();if(thinking){can
 btn('colors','w','Beyaz',()=>{if(me!=='w'){me='w';reset()}});
 btn('colors','b','Siyah',()=>{if(me!=='b'){me='b';reset()}});
 for(const k of ['p','n','b','r','q','k'])btn('pieces',k,svg(k.toUpperCase()),()=>{learnP=k;learnSq=k==='p'?99:67;explain(k.toUpperCase(),-1);render()},'pc').setAttribute('aria-label',NAMES[k]);
-function goHome(){cancel();sel=-1;targets=[];hintMv=null;$('promo').hidden=true;$('lessonBar').hidden=true;document.querySelector('main').classList.add('home');scrollTo(0,0);}
+function goHome(){document.querySelector('main').classList.remove('olwait');cancel();sel=-1;targets=[];hintMv=null;$('promo').hidden=true;$('lessonBar').hidden=true;document.querySelector('main').classList.add('home');scrollTo(0,0);}
 $('tHome').onclick=goHome;
 $('homeLogo').innerHTML=svg('N');
-function setMode(m){cancel();document.querySelector('main').classList.remove('home');scrollTo(0,0);mode=m;sel=-1;targets=[];hintMv=null;$('promo').hidden=true;
+function setMode(m){document.querySelector('main').classList.remove('olwait');cancel();document.querySelector('main').classList.remove('home');scrollTo(0,0);mode=m;sel=-1;targets=[];hintMv=null;$('promo').hidden=true;
   $('play').hidden=m!=='play';$('learn').hidden=m!=='learn';$('lesson').hidden=m!=='lesson';$('online').hidden=m!=='online';$('lessonBar').hidden=m!=='lesson';$('infoCard').hidden=m==='lesson'||m==='online';
   if(m==='learn'){learnSq=learnP==='p'?99:67;explain(learnP.toUpperCase(),-1);render();}else if(m==='lesson'){loadStep();}else if(m==='online'){olSetup();render();}else{explain();computer();}}
 $('tPlay').onclick=()=>setMode('play');$('tLesson').onclick=()=>setMode('lesson');$('tOnline').onclick=()=>setMode('online');$('tLearn').onclick=()=>setMode('learn');
@@ -438,15 +439,17 @@ $('lBack').onclick=lessonBack;$('lRetry').onclick=loadStep;$('lNext').onclick=le
 const ol={code:'',ref:null,unsub:null,color:null,uid:null,db:null,OS:E.start(),n:0,seen:{},texts:[],sel:-1,tg:[],last:null,data:null,msg:'',busy:false,ready:false,canWrite:true,confirm:0};
 const CODE_CH='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const rnd=n=>Array.from({length:n},()=>CODE_CH[Math.random()*CODE_CH.length|0]).join('');
-async function olSetup(){if(ol.ready){olRender();return;}ol.ready=true;
+function olAuto(){if(ol.db&&!ol.ref&&!p2p.busy&&ol.canWrite)olCreate();}
+async function olSetup(){if(ol.ready){olRender();olAuto();return;}ol.ready=true;
   try{const c=window.claude;if(c&&c.use){ol.db=await c.use('db');const u=await c.use('user');
     if(u){try{ol.uid=await u.id()}catch(e){}try{if(await u.can('data.write')===false)ol.canWrite=false}catch(e){}}}}catch(e){}
   if(!ol.uid){try{ol.uid=localStorage.getItem('satranc-uid');if(!ol.uid){ol.uid=rnd(12);localStorage.setItem('satranc-uid',ol.uid);}}catch(e){ol.uid=ol.uid||rnd(12);}}
   if(!ol.db){ol.p2p=true;try{ol.uid=sessionStorage.getItem('satranc-uid2');if(!ol.uid){ol.uid=rnd(12);sessionStorage.setItem('satranc-uid2',ol.uid);}}catch(e){ol.uid=rnd(12);}ol.db={doc:()=>p2pRef};}
   olRender();
   let saved='';try{saved=localStorage.getItem('satranc-online')||''}catch(e){}
-  if(ol.db&&!ol.p2p&&saved)olJoin(saved,true);
-  if(ol.p2p){let n='';try{n=sessionStorage.getItem('satranc-net')||''}catch(e){}if(n)netJoin(n,true);}}
+  if(ol.db&&!ol.p2p&&saved)await olJoin(saved,true);
+  if(ol.p2p){let n='';try{n=sessionStorage.getItem('satranc-net')||''}catch(e){}if(n)await netJoin(n,true);}
+  if(mode==='online')olAuto();}
 function olReplay(moves){const s=E.start(),seen={},texts=[];seen[E.key(s)]=1;let last=null,n=0;
   for(const mv of moves){const [f,t,pr]=mv;const m=E.legal(s).find(m=>m.from===f&&m.to===t&&(m.promo||'')===(pr||''));if(!m)break;
     let tx=notation(m);E.make(s,m);if(E.inCheck(s))tx+='+';texts.push(tx);last=m;n++;const k=E.key(s);seen[k]=(seen[k]||0)+1;}
@@ -456,22 +459,22 @@ function olLeave(clear){olUnsub();if(ol.p2p){try{if(p2p.mq&&p2p.role==='host'&&p
   if(clear!==false){try{localStorage.removeItem('satranc-online')}catch(e){}}olRender();}
 function olSub(ref,code){olUnsub();ol.ref=ref;ol.code=code;ol.msg='';if(!ol.p2p){try{localStorage.setItem('satranc-online',code)}catch(e){}}
   ol.unsub=ref.onSnapshot(snap=>{
-    if(!snap.exists){ol.msg='Bu oyun artık yok.';olLeave();return;}
+    if(!snap.exists){olLeave();ol.msg='Bu oyun artık yok.';olRender();return;}
     const d=snap.data();ol.data=d;ol.color=d.white===ol.uid?'w':d.black===ol.uid?'b':null;
     olReplay(Array.isArray(d.moves)?d.moves:[]);if(ol.sel>=0&&ol.OS.turn!==ol.color){ol.sel=-1;ol.tg=[];}
     olRender();},
     e=>{ol.msg='Bağlantı kesildi. Sayfayı yenileyip tekrar dene.';olRender();});
   olRender();}
-async function olCreate(side){if(ol.p2p)return netHost(side);if(!ol.db)return;ol.msg='';olRender();
+async function olCreate(){if(ol.p2p)return netHost();if(!ol.db)return;ol.msg='';olRender();
   try{for(let k=0;k<5;k++){const code=rnd(5),ref=ol.db.doc('games/'+code),snap=await ref.get();if(snap.exists)continue;
-    await ref.set({white:side==='w'?ol.uid:'',black:side==='b'?ol.uid:'',moves:[],result:'',created:Date.now()});olSub(ref,code);return;}
+    await ref.set({host:ol.uid,guest:'',white:'',black:'',moves:[],result:'',created:Date.now()});olSub(ref,code);return;}
     ol.msg='Kod üretilemedi, tekrar dene.';}
   catch(e){ol.msg=olErr(e);}olRender();}
 async function olJoin(code,silent){if(ol.p2p)return netJoin(code,silent);if(!ol.db)return;code=(code||'').trim().toUpperCase();if(!code)return;ol.msg='';
   try{const ref=ol.db.doc('games/'+code),snap=await ref.get();
     if(!snap.exists){if(!silent)ol.msg='Bu kodla oyun bulunamadı.';else{try{localStorage.removeItem('satranc-online')}catch(e){}}olRender();return;}
     const d=snap.data();
-    if(d.white!==ol.uid&&d.black!==ol.uid){if(!d.white)await ref.update({white:ol.uid});else if(!d.black)await ref.update({black:ol.uid});}
+    if(d.host!==ol.uid&&d.guest!==ol.uid){if(d.guest){ol.msg='Bu oyun dolu.';olRender();return;}await ref.update({guest:ol.uid});}
     olSub(ref,code);}
   catch(e){ol.msg=olErr(e);olRender();}}
 function olErr(e){return e&&e.code==='invalid_argument'?'Bu sayfaya yazma iznin yok. Sayfanın sahibinden "Katkıda bulunan" erişimi iste.':'İşlem başarısız: '+((e&&e.message)||'bilinmeyen hata');}
@@ -486,7 +489,8 @@ function olOutcome(){const d=ol.data||{};const who=c=>ol.color?(c===ol.color?'Ka
 function olStatus(){if(!ol.db)return 'Online oyun bu görünümde kullanılamıyor';if(!ol.ref)return 'Online oyun';
   if(ol.p2p&&!p2p.open&&p2p.dc)return 'Bağlantı koptu';
   const d=ol.data||{},res=olOutcome();if(res)return res;
-  if(!d.white||!d.black)return 'Rakip bekleniyor… Kodu arkadaşına gönder.';
+  if(!d.guest)return 'Kodunu gönder ya da arkadaşının kodunu yaz';
+  if(!d.white||!d.black)return d.host===ol.uid?'Taşını seç':'Kurucu taşını seçiyor…';
   if(!ol.color)return 'İzliyorsun · sıra '+(ol.OS.turn==='w'?'beyazda':'siyahta');
   return ol.OS.turn===ol.color?(E.inCheck(ol.OS)?'Şah çekildi! Sıra sende':'Sıra sende'):'Rakibin sırası';}
 function olCanMove(){const d=ol.data;return ol.ref&&ol.color&&d&&d.white&&d.black&&!olOutcome()&&ol.OS.turn===ol.color&&!ol.busy&&(!ol.p2p||p2p.open);}
@@ -504,12 +508,17 @@ function olPlay(m){const moves=((ol.data&&ol.data.moves)||[]).slice(0,ol.n).conc
   ol.ref.update({moves}).catch(e=>{ol.msg=olErr(e);}).then(()=>{ol.busy=false;olRender();});}
 function olRender(){
   const has=!!ol.ref;
-  $('olNote').textContent=ol.p2p?(p2p.busy?'Bağlanıyor, birkaç saniye sürebilir…':'Kodu kuran kişi 5 haneli kodu arkadaşına gönderir, arkadaşı kodu yazıp katılır. İkiniz de internete bağlı olmalısınız.'):!ol.db?'Online oyun için bu sayfayı claude.ai üzerinden, giriş yaparak aç.':!ol.canWrite?'Online oynamak için bu sayfada "Katkıda bulunan" erişimine ihtiyacın var. Sayfanın sahibinden iste.':'İki kişi aynı sayfayı açıp aynı kodu girer. Kodu kuran oyuncu kodu arkadaşına gönderir.';
-  $('olLobby').hidden=has||!ol.db;$('olCodeBox').hidden=false;$('olGame').hidden=!has;
-  $('olW').disabled=$('olB').disabled=$('olJoin').disabled=!ol.db||(ol.p2p&&p2p.busy);
+  const d=ol.data||{},started=has&&!!(d.white&&d.black),pick=has&&!!d.guest&&!started;
+  $('olNote').textContent=p2p.busy?'Bağlanıyor, birkaç saniye sürebilir…':!ol.db?'Online oyun bu görünümde kullanılamıyor.':!ol.canWrite?'Online oynamak için bu sayfada "Katkıda bulunan" erişimine ihtiyacın var.':'';
+  $('olCodeBox').hidden=!has||!!d.guest;$('olLobby').hidden=!ol.db||!!d.guest;$('olNew').hidden=has||p2p.busy;
+  $('olPick').hidden=!(pick&&d.host===ol.uid);$('olPlayBox').hidden=!(started||pick);
+  $('olJoin').disabled=!ol.db||p2p.busy;
+  if(has)$('olShow').value=ol.code;
+  document.querySelector('main').classList.toggle('olwait',mode==='online'&&!started);
   $('olMsg').textContent=ol.msg;
-  if(has){$('olShow').value=ol.code;const d=ol.data||{};
-    $('olWho').textContent=(ol.color?'Sen: '+(ol.color==='w'?'Beyaz':'Siyah')+' · ':'İzleyici · ')+(d.white&&d.black?'rakip bağlı':'rakip bekleniyor');
+  if(started||pick){
+    const ad=c=>c==='w'?'Beyaz':'Siyah';
+    $('olWho').textContent=!started?(d.host===ol.uid?'':'Kurucu taşını seçiyor, bekle…'):ad(d.white===d.host?'w':'b')+' seçildi (kurucu)'+(ol.color?' · Sen: '+ad(ol.color):'');
     let t='';ol.texts.forEach((x,i)=>{t+=(i%2?'':(i/2+1)+'. ')+x+' '});$('olMoves').textContent=t||'Henüz hamle yok.';
     const over=!!olOutcome();$('olRes').disabled=over||!ol.color||!(d.white&&d.black);$('olRes').textContent=ol.confirm?'Emin misin? Tekrar dokun':'Pes et';}
   if(mode==='online')render();}
@@ -593,12 +602,12 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&p2p.mq&&p
 function netFail(msg,mq){p2pReset();ol.msg=msg+(mq&&mq.errs&&mq.errs.length?'\n'+mq.errs.join(' · '):'');olRender();}
 const NO_NET='Sunucuya ulaşılamadı. İnternetini kontrol et. Dosyayı Chrome veya Safari gibi bir tarayıcıda açmayı dene; uygulama içi önizlemede çalışmaz.';
 function netSave(code){try{sessionStorage.setItem('satranc-net',code)}catch(e){}}
-async function netHost(side){if(p2p.busy)return;ol.msg='';p2pReset();p2p.busy=true;p2p.role='host';olRender();
+async function netHost(){if(p2p.busy)return;ol.msg='';p2pReset();p2p.busy=true;p2p.role='host';olRender();
   try{const mq=await mqMulti(BROKERS,netH);if(mq.failed)return netFail(NO_NET,mq);
     p2p.mq=mq;p2p.dc=mq;p2p.open=mq.connected;let code='';
     for(let k=0;k<5;k++){const c=rnd(5);p2p.topic=topicOf(c);p2p.doc=null;mq.sub(p2p.topic);if(!(await netWaitDoc(900))){code=c;break;}}
     if(!code)return netFail('Kod üretilemedi, tekrar dene.');
-    p2p.code=code;p2p.doc={white:side==='w'?ol.uid:'',black:side==='b'?ol.uid:'',moves:[],result:'',created:Date.now(),rev:1};
+    p2p.code=code;p2p.doc={host:ol.uid,guest:'',white:'',black:'',moves:[],result:'',created:Date.now(),rev:1};
     mq.pub(p2p.topic,JSON.stringify(p2p.doc),true);p2p.busy=false;netSave(code);olSub(p2pRef,code);}
   catch(e){netFail('Bağlantı kurulamadı.');}}
 async function netJoin(code,silent){code=(code||'').replace(/\s+/g,'').toUpperCase().replace(/İ/g,'I');if(code.length!==5||p2p.busy)return;ol.msg='';p2pReset();p2p.busy=true;p2p.role='guest';olRender();
@@ -606,13 +615,21 @@ async function netJoin(code,silent){code=(code||'').replace(/\s+/g,'').toUpperCa
     p2p.mq=mq;p2p.dc=mq;p2p.open=mq.connected;p2p.topic=topicOf(code);mq.sub(p2p.topic);
     if(!(await netSearch(mq))){try{sessionStorage.removeItem('satranc-net')}catch(e){}const at=mq.hosts().join(', ');return netFail(silent?'':'Bu kodla oyun bulunamadı. Kodu kontrol et; kodu kuran kişi oyun ekranını açık tutsun.'+(at?'\nBağlanılan sunucular: '+at:''));}
     const d=p2p.doc;
-    if(d.white!==ol.uid&&d.black!==ol.uid){if(!d.white)d.white=ol.uid;else if(!d.black)d.black=ol.uid;d.rev=(d.rev||0)+1;mq.pub(p2p.topic,JSON.stringify(d),true);}
+    if(d.host===ol.uid)p2p.role='host';
+    else if(d.guest!==ol.uid){if(d.guest){netFail(silent?'':'Bu oyun dolu.');return;}d.guest=ol.uid;d.rev=(d.rev||0)+1;mq.pub(p2p.topic,JSON.stringify(d),true);}
     p2p.code=code;p2p.busy=false;netSave(code);olSub(p2pRef,code);}
   catch(e){netFail('Bağlantı kurulamadı.');}}
-$('olW').onclick=()=>olCreate('w');$('olB').onclick=()=>olCreate('b');
-$('olJoin').onclick=()=>olJoin($('olCode').value);
-$('olCode').onkeydown=e=>{if(e.key==='Enter')olJoin($('olCode').value)};
-$('olLeave').onclick=()=>olLeave();
+function olPick(side){const d=ol.data;if(!ol.ref||!d||d.host!==ol.uid||!d.guest||d.white)return;
+  ol.ref.update(side==='w'?{white:d.host,black:d.guest}:{white:d.guest,black:d.host}).catch(e=>{ol.msg=olErr(e);olRender();});}
+async function olEnter(){const code=$('olCode').value.replace(/\s+/g,'').toUpperCase().replace(/İ/g,'I');
+  if(code.length!==5){ol.msg='Kod 5 haneli olmalı.';olRender();return;}
+  if(code===ol.code){ol.msg='Bu senin kendi kodun. Arkadaşının kodunu yaz.';olRender();return;}
+  if(p2p.busy)return;olLeave();await olJoin(code);
+  if(!ol.ref){const m=ol.msg;await olCreate();ol.msg=m;olRender();}else $('olCode').value='';}
+$('olW').onclick=()=>olPick('w');$('olB').onclick=()=>olPick('b');$('olNew').onclick=()=>olCreate();
+$('olJoin').onclick=olEnter;
+$('olCode').onkeydown=e=>{if(e.key==='Enter')olEnter()};
+$('olLeave').onclick=()=>{olLeave();olAuto();};
 $('olCopy').onclick=()=>{const el=$('olShow');el.select();try{navigator.clipboard.writeText(ol.code).then(()=>{$('olCopy').textContent='Kopyalandı'},()=>{});}catch(e){}setTimeout(()=>{$('olCopy').textContent='Kopyala'},1500);};
 $('olRes').onclick=()=>{if(!ol.ref||!ol.color)return;if(!ol.confirm){ol.confirm=setTimeout(()=>{ol.confirm=0;olRender()},3000);olRender();return;}
   clearTimeout(ol.confirm);ol.confirm=0;ol.ref.update({result:'resign-'+ol.color}).catch(e=>{ol.msg=olErr(e);olRender();});};
