@@ -42,6 +42,15 @@ button.b:focus-visible{outline:3px solid var(--hint);outline-offset:2px}
 .muted{color:var(--muted);font-size:13px}
 #moves{font-variant-numeric:tabular-nums;font-size:13px;max-height:90px;overflow:auto;color:var(--muted)}
 [hidden]{display:none!important}
+#tHome{align-self:flex-start}
+main:not(.home) .tabs,main.home #tHome,main.home>section,main.home #lessonBar{display:none!important}
+main.home header.top{max-width:360px;margin:0 auto;min-height:85vh;justify-content:center;text-align:center;gap:24px}
+main.home h1{font-size:34px}
+main.home .tabs{flex-direction:column;gap:12px}
+main.home .tabs button{flex:none;font-size:19px;font-weight:600;padding:16px;border-radius:12px}
+.logo{width:96px;height:96px;margin:0 auto 8px;border-radius:50%;background:var(--accent);display:none;place-items:center}
+main.home .logo{display:grid}
+.logo svg{width:68px;height:68px}
 #promo{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 header.top{flex:1 1 100%;display:flex;flex-direction:column;gap:10px;min-width:0}
 .tabs button{flex:1 1 auto}
@@ -61,11 +70,12 @@ header.top{flex:1 1 100%;display:flex;flex-direction:column;gap:10px;min-width:0
 .ta{font:12px/1.35 ui-monospace,Menlo,monospace;width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);resize:vertical;word-break:break-all}
 .ta:focus-visible{outline:3px solid var(--hint);outline-offset:1px}
 </style>
-<main>
+<main class="home">
 <header class="top">
-  <div><h1>Satranç Okulu</h1>
+  <div><div class="logo" id="homeLogo"></div><h1>Satranç Okulu</h1>
   <p class="muted">Hazırlayan ve programlayan: <strong>Mustafa Çiçekli</strong></p></div>
-  <nav class="row tabs" aria-label="Menü"><button class="b" id="tPlay" aria-pressed="true">Oyna</button><button class="b" id="tOnline" aria-pressed="false">Online</button><button class="b" id="tLesson" aria-pressed="false">Eğitim</button><button class="b" id="tLearn" aria-pressed="false">Taşları öğren</button></nav>
+  <nav class="row tabs" aria-label="Menü"><button class="b go" id="tPlay">Oyun</button><button class="b" id="tOnline">Online Oyun</button><button class="b" id="tLesson">Eğitim</button><button class="b" id="tLearn">Taşları Öğren</button></nav>
+  <button class="b" id="tHome">← Ana Menü</button>
   <div id="lessonBar" class="row" aria-label="Dersler" hidden></div>
 </header>
 <section class="left">
@@ -326,8 +336,10 @@ for(const k in LV)btn('levels',k,LV[k],()=>{level=k;store.set();if(thinking){can
 btn('colors','w','Beyaz',()=>{if(me!=='w'){me='w';reset()}});
 btn('colors','b','Siyah',()=>{if(me!=='b'){me='b';reset()}});
 for(const k of ['p','n','b','r','q','k'])btn('pieces',k,svg(k.toUpperCase()),()=>{learnP=k;learnSq=k==='p'?99:67;explain(k.toUpperCase(),-1);render()},'pc').setAttribute('aria-label',NAMES[k]);
-function setMode(m){cancel();mode=m;sel=-1;targets=[];hintMv=null;$('promo').hidden=true;
-  for(const [id,k] of [['tPlay','play'],['tOnline','online'],['tLesson','lesson'],['tLearn','learn']])$(id).setAttribute('aria-pressed',m===k);
+function goHome(){cancel();sel=-1;targets=[];hintMv=null;$('promo').hidden=true;$('lessonBar').hidden=true;document.querySelector('main').classList.add('home');scrollTo(0,0);}
+$('tHome').onclick=goHome;
+$('homeLogo').innerHTML=svg('N');
+function setMode(m){cancel();document.querySelector('main').classList.remove('home');scrollTo(0,0);mode=m;sel=-1;targets=[];hintMv=null;$('promo').hidden=true;
   $('play').hidden=m!=='play';$('learn').hidden=m!=='learn';$('lesson').hidden=m!=='lesson';$('online').hidden=m!=='online';$('lessonBar').hidden=m!=='lesson';$('infoCard').hidden=m==='lesson'||m==='online';
   if(m==='learn'){learnSq=learnP==='p'?99:67;explain(learnP.toUpperCase(),-1);render();}else if(m==='lesson'){loadStep();}else if(m==='online'){olSetup();render();}else{explain();computer();}}
 $('tPlay').onclick=()=>setMode('play');$('tLesson').onclick=()=>setMode('lesson');$('tOnline').onclick=()=>setMode('online');$('tLearn').onclick=()=>setMode('learn');
@@ -608,7 +620,7 @@ $('olRes').onclick=()=>{if(!ol.ref||!ol.color)return;if(!ol.confirm){ol.confirm=
 (function init(){S=E.start();hist=[];seen={};seen[E.key(S)]=1;
   const d=store.get();if(d&&LV[d.level]){level=d.level;me=d.me==='b'?'b':'w';
     for(const [f,t,pr] of d.moves||[]){const m=E.legal(S).find(m=>m.from===f&&m.to===t&&(m.promo||'')===pr);if(!m)break;apply(m);}}
-  computer();})();
+  goHome();})();
 </script>
 
 </body></html>
