@@ -39,6 +39,16 @@ jobs:
           npx @capacitor/assets generate --android
           npx cap sync android
 
+      - name: Otomatik guncellemeyi ekle
+        run: |
+          PKG=$(node -p "require('./capacitor.config.json').appId")
+          DIR=android/app/src/main/java/$(echo $PKG | tr . /)
+          for f in MainActivity Updater; do sed "s/PAKET/$PKG/" native/$f.java > $DIR/$f.java; done
+          sed -i 's|</manifest>|<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/></manifest>|' android/app/src/main/AndroidManifest.xml
+          P=android/app/src/main/assets/public
+          cp native/update.js $P/
+          printf '\n<script>window.APP_BUILD=${{ github.run_number }};window.APP_REPO="mustyck/Satran-okulu"</script>\n<script src="update.js"></script>\n' >> $P/index.html
+
       - name: Sabit imza anahtarini yukle
         env:
           KEY: ${{ secrets.ANDROID_KEYSTORE }}
